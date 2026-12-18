@@ -18,6 +18,26 @@ import type { AmortizationRecord, CustomerRecord, SaleRecord } from '../vendas/t
 import ClienteEdit from './ClienteEdit'
 import ClienteDetalhe from './ClienteDetalhe'
 
+type SaleEditLog = {
+  logId: string
+  saleId: string
+  editedBy: string
+  editedByName?: string | null
+  editedAt: number
+  before: Partial<SaleRecord>
+  after: Partial<SaleRecord>
+}
+
+type AmortizationEditLog = {
+  logId: string
+  amortizationId: string
+  editedBy: string
+  editedByName?: string | null
+  editedAt: number
+  before: Partial<AmortizationRecord>
+  after: Partial<AmortizationRecord>
+}
+
 type CustomerView = CustomerRecord & {
   computedDebt: number
   computedPurchased: number
@@ -38,6 +58,8 @@ export default function ClientesLogista() {
   const [customers, setCustomers] = useState<CustomerView[]>([])
   const [sales, setSales] = useState<SaleRecord[]>([])
   const [amortizations, setAmortizations] = useState<AmortizationRecord[]>([])
+  const [saleEditLogs, setSaleEditLogs] = useState<SaleEditLog[]>([])
+  const [amortizationEditLogs, setAmortizationEditLogs] = useState<AmortizationEditLog[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [successMessage, setSuccessMessage] = useState<string | null>(null)
@@ -61,10 +83,12 @@ export default function ClientesLogista() {
     try {
       setLoading(true)
       setError(null)
-      const [customersResult, salesResult, amortizationsResult] = await Promise.allSettled([
+      const [customersResult, salesResult, amortizationsResult, saleEditLogsResult, amortizationEditLogsResult] = await Promise.allSettled([
         get(ref(rtdb, 'customers')),
         get(ref(rtdb, 'sales')),
         get(ref(rtdb, 'amortizations')),
+        get(ref(rtdb, 'saleEditLogs')),
+        get(ref(rtdb, 'amortizationEditLogs')),
       ])
 
       const loadedCustomers: CustomerView[] = []
@@ -100,6 +124,28 @@ export default function ClientesLogista() {
         }
       }
 
+      const loadedSaleEditLogs: SaleEditLog[] = []
+      if (saleEditLogsResult.status === 'fulfilled' && saleEditLogsResult.value.exists()) {
+        const bySale = saleEditLogsResult.value.val() as Record<string, Record<string, SaleEditLog>>
+        for (const logs of Object.values(bySale)) {
+          if (!logs) continue
+          for (const l of Object.values(logs)) {
+            loadedSaleEditLogs.push(l)
+          }
+        }
+      }
+
+      const loadedAmortizationEditLogs: AmortizationEditLog[] = []
+      if (amortizationEditLogsResult.status === 'fulfilled' && amortizationEditLogsResult.value.exists()) {
+        const byAmort = amortizationEditLogsResult.value.val() as Record<string, Record<string, AmortizationEditLog>>
+        for (const logs of Object.values(byAmort)) {
+          if (!logs) continue
+          for (const l of Object.values(logs)) {
+            loadedAmortizationEditLogs.push(l)
+          }
+        }
+      }
+
       for (const c of loadedCustomers) {
         const customerSales = loadedSales.filter(
           (s) => s.customer?.customerId === c.customerId && s.paymentMethod === 'amortizacao',
@@ -119,6 +165,8 @@ export default function ClientesLogista() {
       setCustomers(loadedCustomers)
       setSales(loadedSales)
       setAmortizations(loadedAmortizations)
+      setSaleEditLogs(loadedSaleEditLogs)
+      setAmortizationEditLogs(loadedAmortizationEditLogs)
     } catch (loadError) {
       console.error('Erro ao carregar clientes:', loadError)
       setError('Não foi possível carregar a lista de clientes.')
@@ -545,16 +593,16 @@ export default function ClientesLogista() {
                     style={{
                       padding: '10px 12px',
                       borderRadius: 12,
-                      border: `1px solid ${c.computedDebt > 0 ? logistaTheme.colors.warningBorder : logistaTheme.colors.successBorder}`,
-                      background: c.computedDebt > 0 ? logistaTheme.colors.warningBackground : logistaTheme.colors.successBackground,
-                      color: c.computedDebt > 0 ? logistaTheme.colors.warningText : logistaTheme.colors.successText,
+                      border: `1px solid ${c.computedDebt > 0.001 ? logistaTheme.colors.warningBorder : logistaTheme.colors.successBorder}`,
+                      background: c.computedDebt > 0.001 ? logistaTheme.colors.warningBackground : logistaTheme.colors.successBackground,
+                      color: c.computedDebt > 0.001 ? logistaTheme.colors.warningText : logistaTheme.colors.successText,
                       display: 'flex',
                       justifyContent: 'space-between',
                       alignItems: 'center',
                       gap: 8,
                     }}
                   >
-                    <span style={{ fontWeight: 700 }}>{c.computedDebt > 0 ? 'Saldo devedor' : 'Quitado'}</span>
+                    <span style={{ fontWeight: 700 }}>{c.computedDebt > 0.001 ? 'Saldo devedor' : 'Quitado'}</span>
                     <strong style={{ fontSize: 15 }}>{formatCurrency(c.computedDebt)}</strong>
                   </div>
 
@@ -636,6 +684,8 @@ export default function ClientesLogista() {
           onPagamentoSaved={async () => {
             await loadAllData()
           }}
+          saleEditLogs={saleEditLogs}
+          amortizationEditLogs={amortizationEditLogs}
           setError={setError}
           setSuccessMessage={setSuccessMessage}
         />

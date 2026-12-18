@@ -109,6 +109,8 @@ export type AmortizationRecord = {
   notes?: string | null
   createdAt: number
   createdBy: string
+  lastEditedBy?: string | null
+  updatedAt?: number
 }
 
 export type SaleRecord = {
@@ -150,6 +152,7 @@ export type SaleRecord = {
   debtAmount?: number
   paidAmount?: number
   amortizationCount?: number
+  lastEditedBy?: string | null
 }
 
 export type ReservedSaleViewRecord = SaleRecord & {

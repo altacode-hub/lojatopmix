@@ -6,6 +6,27 @@ import { cardStyle, formatCurrency, formatDateTime } from '../vendas/helpers'
 import type { AmortizationRecord, CustomerRecord, SaleRecord } from '../vendas/types'
 import ClienteReabrirCompra from './ClienteReabrirCompra'
 import ClienteEditarPagamento from './ClienteEditarPagamento'
+import ClienteHistoricoEdicoes from './ClienteHistoricoEdicoes'
+
+type SaleEditLog = {
+  logId: string
+  saleId: string
+  editedBy: string
+  editedByName?: string | null
+  editedAt: number
+  before: Partial<SaleRecord>
+  after: Partial<SaleRecord>
+}
+
+type AmortizationEditLog = {
+  logId: string
+  amortizationId: string
+  editedBy: string
+  editedByName?: string | null
+  editedAt: number
+  before: Partial<AmortizationRecord>
+  after: Partial<AmortizationRecord>
+}
 
 type CustomerView = CustomerRecord & {
   computedDebt: number
@@ -33,6 +54,8 @@ type ClienteDetalheProps = {
   user: { uid: string; phoneNumber: string | null } | null
   onReabrirSaved: () => Promise<void>
   onPagamentoSaved: () => Promise<void>
+  saleEditLogs: SaleEditLog[]
+  amortizationEditLogs: AmortizationEditLog[]
   setError: (message: string | null) => void
   setSuccessMessage: (message: string | null) => void
 }
@@ -50,11 +73,14 @@ export default function ClienteDetalhe({
   user,
   onReabrirSaved,
   onPagamentoSaved,
+  saleEditLogs,
+  amortizationEditLogs,
   setError,
   setSuccessMessage,
 }: ClienteDetalheProps) {
   const [reabrirSale, setReabrirSale] = useState<SaleRecord | null>(null)
   const [editarPagamento, setEditarPagamento] = useState<AmortizationRecord | null>(null)
+  const [historico, setHistorico] = useState<{ type: 'sale' | 'amortization'; id: string; label: string } | null>(null)
   if (!detailCustomer) return null
 
   return (
@@ -267,7 +293,6 @@ export default function ClienteDetalhe({
         ) : (
           <div style={{ display: 'grid', gap: 12 }}>
             {customerSales.map((s) => {
-              console.log(s)
               const remaining = getSaleRemainingDebt(s)
               const isAmort = s.paymentMethod === 'amortizacao'
               return (
@@ -388,7 +413,18 @@ export default function ClienteDetalhe({
                     }}
                   >
                     {(s as SaleRecord & { lastEditedBy?: unknown }).lastEditedBy ? (
-                      <span
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setError(null)
+                          setSuccessMessage(null)
+                          setHistorico({
+                            type: 'sale',
+                            id: s.saleId,
+                            label: `${s.channel === 'balcao' ? 'Venda no balcão' : s.channel === 'online' ? 'Compra online' : 'Venda'} • ${formatDateTime(s.createdAt)}`,
+                          })
+                        }}
+                        title="Ver histórico de edições desta venda"
                         style={{
                           padding: '3px 10px',
                           borderRadius: 999,
@@ -400,11 +436,12 @@ export default function ClienteDetalhe({
                           background: logistaTheme.colors.surfaceAlt,
                           color: logistaTheme.colors.textMuted,
                           border: `1px solid ${logistaTheme.colors.border}`,
+                          cursor: 'pointer',
                         }}
                       >
                         <FiEdit size={11} />
                         Editada anteriormente
-                      </span>
+                      </button>
                     ) : null}
                     <button
                       type="button"
@@ -536,7 +573,18 @@ export default function ClienteDetalhe({
                 </div>
                 ) : null}
                 {(a as AmortizationRecord & { lastEditedBy?: unknown }).lastEditedBy ? (
-                  <span
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setError(null)
+                      setSuccessMessage(null)
+                      setHistorico({
+                        type: 'amortization',
+                        id: a.amortizationId,
+                        label: `Pagamento de ${formatCurrency(Number(a.amount || 0))} • ${formatDateTime(a.createdAt)}`,
+                      })
+                    }}
+                    title="Ver histórico de edições deste pagamento"
                     style={{
                       gridColumn: '1 / -1',
                       justifySelf: 'start',
@@ -545,11 +593,15 @@ export default function ClienteDetalhe({
                       gap: 4,
                       fontSize: 11,
                       color: logistaTheme.colors.textMuted,
+                      background: 'transparent',
+                      border: 'none',
+                      padding: 0,
+                      cursor: 'pointer',
                     }}
                   >
                     <FiEdit size={11} />
                     Editado anteriormente
-                  </span>
+                  </button>
                 ) : null}
               </div>
             ))}
@@ -570,6 +622,22 @@ export default function ClienteDetalhe({
         }}
         onError={(msg) => setError(msg)}
         onSuccess={(msg) => setSuccessMessage(msg)}
+      />
+
+      <ClienteHistoricoEdicoes
+        open={!!historico}
+        entityType={historico?.type ?? 'sale'}
+        entityId={historico?.id ?? null}
+        entityLabel={historico?.label ?? ''}
+        logs={
+          historico?.type === 'sale'
+            ? saleEditLogs.filter((l) => l.saleId === historico.id)
+            : historico?.type === 'amortization'
+              ? amortizationEditLogs.filter((l) => l.amortizationId === historico.id)
+              : []
+        }
+        isMobile={isMobile}
+        onClose={() => setHistorico(null)}
       />
     </div>
   )
